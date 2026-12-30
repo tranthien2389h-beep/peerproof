@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PeerProof — trust &amp; conformance for the open agentic web</title>
+<meta name="description" content="Discover a peer agent site, validate its manifest and agent network against the open agentic web MVP profile, map its capabilities, and get a transparent trust score — entirely in your browser.">
+<style>
+  :root{--bg:#0b1020;--card:#141a30;--ink:#e8ecf8;--mut:#9aa6c7;--acc:#6ee7b7;--warn:#fbbf24;--bad:#f87171;--line:#263056}
+  *{box-sizing:border-box} body{margin:0;font:16px/1.55 system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+  header,main{max-width:920px;margin:auto;padding:24px 20px}
+  h1{font-size:2rem;margin:.2em 0} .tag{color:var(--mut)}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin:16px 0}
+  label{display:block;margin:.6em 0 .25em;color:var(--mut);font-size:.9rem}
+  input[type=url],input[type=text],input[type=password]{width:100%;padding:10px;border-radius:8px;border:1px solid var(--line);background:#0e1430;color:var(--ink)}
+  button{background:var(--acc);color:#06251a;border:0;border-radius:8px;padding:10px 16px;font-weight:600;cursor:pointer;margin:8px 8px 0 0}
+  button.ghost{background:transparent;color:var(--acc);border:1px solid var(--acc)}
+  #log{white-space:pre-wrap;background:#0e1430;border:1px solid var(--line);border-radius:10px;padding:14px;min-height:160px}
+  .pass{color:var(--acc)} .warn{color:var(--warn)} .fail{color:var(--bad)}
+  .score{font-size:2.4rem;font-weight:800} code{background:#0e1430;padding:1px 6px;border-radius:6px}
+  a{color:var(--acc)} .small{font-size:.88rem;color:var(--mut)}
+</style>
+</head>
+<body>
+<header>
+  <h1>🛡️ PeerProof</h1>
+  <p class="tag">Before your agent trusts another site's agents, check the receipts.
+  PeerProof discovers a peer agent site, validates its <code>agent-manifest.json</code> and
+  network definition against the open agentic web MVP profile, maps its capabilities, and
+  produces a transparent trust score — entirely in your browser. No server, no account,
+  private context deny-by-default.</p>
+  <p class="small">This site is itself an agentic website:
+  <a href="./agent-manifest.json">agent-manifest.json</a> ·
+  <a href="./networks/auditor.json">network definition</a> ·
+  <a href="./runtime.js">browser runtime</a>. Other agent sites can load our auditor network the same way.</p>
+</header>
+<main>
+  <section class="card">
+    <h2>Talk to the auditor network</h2>
+    <p class="small">Front agent <code>auditor</code> delegates to <code>manifest_checker</code>,
+    <code>capability_mapper</code> and <code>trust_scorer</code>. Try:
+    “audit this site”, “what capabilities does it have?”, “trust score”.</p>
+    <label for="peer">Peer agent-manifest URL</label>
+    <input id="peer" type="url" value="./agent-manifest.json">
+    <label><input id="consent" type="checkbox"> I consent to fetching this peer's public manifest and network definition in my browser. No credentials or private context will be sent.</label>
+    <label for="ask">Your request</label>
+    <input id="ask" type="text" value="Audit this site and give me the trust score">
+    <button id="run">Run audit</button>
+    <button id="self" class="ghost">Audit PeerProof itself</button>
+    <p><span class="score" id="score">–</span> <span id="grade" class="tag"></span></p>
+    <div id="log" aria-live="polite">Ready. The auditor network runs locally; nothing leaves this tab except the peer fetch you approve.</div>
+  </section>
+
+  <section class="card">
+    <h2>Bring your own LLM (optional)</h2>
+    <p class="small">PeerProof works offline with deterministic agents. If you want free-form
+    explanations, plug in any OpenAI-compatible router. Your key stays in this tab's memory
+    and is never sent to PeerProof or to any peer site.</p>
+    <label for="base">Router base URL</label>
+    <input id="base" type="url" placeholder="https://api.openai.com/v1">
+    <label for="model">Model</label>
+    <input id="model" type="text" placeholder="gpt-4o-mini">
+    <label for="key">API key (tab-only)</label>
+    <input id="key" type="password" autocomplete="off">
+    <button id="explain" class="ghost">Explain last audit with my LLM</button>
+  </section>
+
+  <section class="card">
+    <h2>How it works</h2>
+    <ol>
+      <li><strong>Discover</strong> — fetch the peer's public <code>agent-manifest.json</code> (consent-gated, CORS-bound).</li>
+      <li><strong>Validate</strong> — identity, runtime, networks, front agent, graph integrity, peer policy, private-context and inference transparency.</li>
+      <li><strong>Map</strong> — list agents, capabilities and external references that expand the trust boundary.</li>
+      <li><strong>Score</strong> — 0–100 with a per-check breakdown. A transparency aid, not a safety guarantee.</li>
+    </ol>
+    <p class="small">Open source (MIT). Built for the Open Agentic Web Challenge.</p>
+  </section>
+</main>
+<script src="./runtime.js"></script>
+<script>
+  var lastAudit = null;
+  var log = document.getElementById('log');
+  function show(text){ log.textContent = text; }
+  async function runAudit(url){
+    var agent = PeerProof.route(document.getElementById('ask').value);
+    show('Front agent "auditor" delegating to "' + agent + '"…\nFetching ' + url + ' (consent given, credentials omitted)…');
+    try{
+      lastAudit = await PeerProof.auditPeer(new URL(url, location.href).toString());
+      document.getElementById('score').textContent = lastAudit.trust.score + '/100';
+      document.getElementById('grade').textContent = 'grade ' + lastAudit.trust.grade;
+      show(PeerProof.summarize(lastAudit, agent));
+    }catch(e){
+      show('Audit failed closed: ' + e.message + '\nThe peer may not send CORS headers, or the manifest is unreachable. PeerProof never bypasses browser security controls.');
+    }
+  }
+  document.getElementById('run').onclick = function(){
+    if(!document.getElementById('consent').checked){
+      show('Consent required: tick the consent box before PeerProof contacts a peer site.'); return;
+    }
+    runAudit(document.getElementById('peer').value.trim());
+  };
+  document.getElementById('self').onclick = function(){
+    document.getElementById('consent').checked = true;
+    document.getElementById('peer').value = './agent-manifest.json';
+    runAudit('./agent-manifest.json');
+  };
+  document.getElementById('explain').onclick = async function(){
+    if(!lastAudit){ show('Run an audit first.'); return; }
+    var cfg = { baseUrl: document.getElementById('base').value.trim(),
+      model: document.getElementById('model').value.trim(),
+      apiKey: document.getElementById('key').value };
+    if(!cfg.baseUrl || !cfg.model || !cfg.apiKey){ show('Fill in router URL, model and key (tab-only).'); return; }
+    show('Asking your router to explain the audit…');
+    try{
+      var text = await PeerProof.askByok(cfg,
+        'Explain this agent-site audit in plain language. Do not invent findings.',
+        PeerProof.summarize(lastAudit, 'manifest_checker'));
+      show(text);
+    }catch(e){ show('Router call failed: ' + e.message); }
+  };
+</script>
+</body>
+</html>
